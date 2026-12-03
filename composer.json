@@ -1,0 +1,8 @@
+{
+    "name": "local/cotizador",
+    "description": "Cotizador de seguros",
+    "require": {
+        "dompdf/dompdf": "^3.0",
+        "phpoffice/phpspreadsheet":"^1.29"
+    }
+}
