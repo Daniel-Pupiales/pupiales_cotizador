@@ -1,13 +1,170 @@
-// assets/app.js
-const modalEquipo = new bootstrap.Modal(document.getElementById("modalEquipo"));
-const modalHistorial = new bootstrap.Modal(
-  document.getElementById("modalHistorial"),
-);
+// assets/app.js (Modo 100% estático con localStorage para Vercel)
+const STORAGE_KEYS = {
+  EQUIPOS: "cotizatech_equipos_v1",
+  COTIZACIONES: "cotizatech_cotizaciones_v1",
+  SEQ: "cotizatech_seq_v1",
+  CARRITO: "cotizatech_carrito",
+};
+
+const EQUIPOS_INICIALES = [
+  {
+    id: 1,
+    sku: "COMP-001",
+    categoria: "Laptop",
+    marca: "Dell",
+    modelo: "Latitude 3420 CORE i5",
+    precio_unitario: 800.5,
+    stock: 15,
+  },
+  {
+    id: 2,
+    sku: "LNV-001",
+    categoria: "Laptop",
+    marca: "Lenovo",
+    modelo: "ThinkPad E14 Gen 4 Intel Core i5",
+    precio_unitario: 850.0,
+    stock: 12,
+  },
+  {
+    id: 3,
+    sku: "LNV-002",
+    categoria: "Laptop",
+    marca: "Lenovo",
+    modelo: "Legion 5 Pro AMD Ryzen 7 RTX 3070",
+    precio_unitario: 1350.0,
+    stock: 6,
+  },
+  {
+    id: 4,
+    sku: "LNV-003",
+    categoria: "Desktop",
+    marca: "Lenovo",
+    modelo: "ThinkCentre M75q Tiny Ryzen 5",
+    precio_unitario: 520.0,
+    stock: 14,
+  },
+  {
+    id: 5,
+    sku: "COMP-002",
+    categoria: "Laptop",
+    marca: "HP",
+    modelo: "ProBook 450 G8",
+    precio_unitario: 750.0,
+    stock: 10,
+  },
+  {
+    id: 6,
+    sku: "HP-001",
+    categoria: "Laptop",
+    marca: "HP",
+    modelo: "EliteBook 840 G9 Core i7",
+    precio_unitario: 1150.0,
+    stock: 8,
+  },
+  {
+    id: 7,
+    sku: "PER-001",
+    categoria: "Teclado",
+    marca: "Logitech",
+    modelo: "MX Keys Inalámbrico",
+    precio_unitario: 120.0,
+    stock: 30,
+  },
+  {
+    id: 8,
+    sku: "PER-002",
+    categoria: "Mouse",
+    marca: "Logitech",
+    modelo: "MX Master 3S",
+    precio_unitario: 99.99,
+    stock: 40,
+  },
+  {
+    id: 9,
+    sku: "PER-006",
+    categoria: "Teclado Mecánico",
+    marca: "ASUS",
+    modelo: "ROG Strix Scope NX",
+    precio_unitario: 139.99,
+    stock: 10,
+  },
+  {
+    id: 10,
+    sku: "MON-001",
+    categoria: "Monitor",
+    marca: "Samsung",
+    modelo: "Odyssey G3 24 pulgadas",
+    precio_unitario: 220.0,
+    stock: 25,
+  },
+];
+
+function inicializarStorage() {
+  if (!localStorage.getItem(STORAGE_KEYS.EQUIPOS)) {
+    localStorage.setItem(
+      STORAGE_KEYS.EQUIPOS,
+      JSON.stringify(EQUIPOS_INICIALES),
+    );
+  }
+  if (!localStorage.getItem(STORAGE_KEYS.COTIZACIONES)) {
+    localStorage.setItem(STORAGE_KEYS.COTIZACIONES, JSON.stringify([]));
+  }
+  if (!localStorage.getItem(STORAGE_KEYS.SEQ)) {
+    localStorage.setItem(
+      STORAGE_KEYS.SEQ,
+      JSON.stringify({ equipo: 11, cotizacion: 1 }),
+    );
+  }
+}
+
+function obtenerEquiposStorage() {
+  inicializarStorage();
+  return JSON.parse(localStorage.getItem(STORAGE_KEYS.EQUIPOS) || "[]");
+}
+
+function guardarEquiposStorage(lista) {
+  localStorage.setItem(STORAGE_KEYS.EQUIPOS, JSON.stringify(lista));
+}
+
+function obtenerCotizacionesStorage() {
+  inicializarStorage();
+  return JSON.parse(localStorage.getItem(STORAGE_KEYS.COTIZACIONES) || "[]");
+}
+
+function guardarCotizacionesStorage(lista) {
+  localStorage.setItem(STORAGE_KEYS.COTIZACIONES, JSON.stringify(lista));
+}
+
+function obtenerSeqStorage() {
+  inicializarStorage();
+  return JSON.parse(
+    localStorage.getItem(STORAGE_KEYS.SEQ) || '{"equipo":11,"cotizacion":1}',
+  );
+}
+
+function guardarSeqStorage(seq) {
+  localStorage.setItem(STORAGE_KEYS.SEQ, JSON.stringify(seq));
+}
+
+function cerrarSesion() {
+  sessionStorage.removeItem("cotizatech_auth");
+  sessionStorage.removeItem("cotizatech_user");
+  window.location.href = "index.html";
+}
+
+const modalEquipoEl = document.getElementById("modalEquipo");
+const modalHistorialEl = document.getElementById("modalHistorial");
+const modalEquipo = modalEquipoEl ? new bootstrap.Modal(modalEquipoEl) : null;
+const modalHistorial = modalHistorialEl
+  ? new bootstrap.Modal(modalHistorialEl)
+  : null;
 
 let inventarioGlobal = [];
-let carrito = JSON.parse(localStorage.getItem("cotizatech_carrito") || "[]");
+let carrito = JSON.parse(localStorage.getItem(STORAGE_KEYS.CARRITO) || "[]");
 
 document.addEventListener("DOMContentLoaded", () => {
+  inicializarStorage();
+
   const inputBuscador = document.getElementById("buscador");
   const btnBuscar = document.getElementById("btnBuscar");
 
@@ -33,27 +190,23 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 
 async function cargarEquipos(query = "") {
-  try {
-    const url = query.trim()
-      ? `api/equipos.php?q=${encodeURIComponent(query.trim())}`
-      : "api/equipos.php";
-    const res = await fetch(url);
-    const data = await res.json();
+  const q = String(query || "")
+    .trim()
+    .toLowerCase();
+  const todos = obtenerEquiposStorage();
 
-    if (!Array.isArray(data)) {
-      throw new Error(data.mensaje || "Respuesta inválida del servidor");
-    }
+  const filtrados = !q
+    ? todos
+    : todos.filter((eq) => {
+        const sku = String(eq.sku || "").toLowerCase();
+        const categoria = String(eq.categoria || "").toLowerCase();
+        const marca = String(eq.marca || "").toLowerCase();
+        const modelo = String(eq.modelo || "").toLowerCase();
+        return `${sku} ${categoria} ${marca} ${modelo}`.includes(q);
+      });
 
-    inventarioGlobal = data;
-    renderizarTabla(inventarioGlobal);
-  } catch (error) {
-    console.error("Error al cargar el inventario:", error);
-    const tbody = document.getElementById("tablaEquipos");
-    if (tbody) {
-      tbody.innerHTML =
-        '<tr><td colspan="5" class="text-center text-danger">Error de conexión con Oracle / servidor.</td></tr>';
-    }
-  }
+  inventarioGlobal = [...filtrados].sort((a, b) => Number(b.id) - Number(a.id));
+  renderizarTabla(inventarioGlobal);
 }
 
 function renderizarTabla(arrayEquipos) {
@@ -126,7 +279,7 @@ function abrirModal() {
   document.getElementById("eq_id").value = "";
   document.getElementById("tituloModal").innerHTML =
     '<i class="bi bi-pc-display me-2"></i>Registrar Equipo';
-  modalEquipo.show();
+  if (modalEquipo) modalEquipo.show();
 }
 
 function editarEquipoDesdeEncoded(encoded) {
@@ -149,64 +302,129 @@ function editarEquipo(eq) {
 
   document.getElementById("tituloModal").innerHTML =
     '<i class="bi bi-pencil-square me-2"></i>Editar Equipo';
-  modalEquipo.show();
+  if (modalEquipo) modalEquipo.show();
 }
 
 async function guardarEquipo() {
-  const id = document.getElementById("eq_id").value;
-  const datos = {
-    id: id,
-    sku: document.getElementById("eq_sku").value.trim(),
-    categoria: document.getElementById("eq_categoria").value.trim(),
-    marca: document.getElementById("eq_marca").value.trim(),
-    modelo: document.getElementById("eq_modelo").value.trim(),
-    precio_unitario: parseFloat(document.getElementById("eq_precio").value),
-    stock: parseInt(document.getElementById("eq_stock").value, 10),
-  };
+  const idRaw = document.getElementById("eq_id").value;
+  const sku = document.getElementById("eq_sku").value.trim();
+  const categoria = document.getElementById("eq_categoria").value.trim();
+  const marca = document.getElementById("eq_marca").value.trim();
+  const modelo = document.getElementById("eq_modelo").value.trim();
+  const precio_unitario = parseFloat(
+    document.getElementById("eq_precio").value,
+  );
+  const stock = parseInt(document.getElementById("eq_stock").value, 10);
 
-  const verboHTTP = id ? "PUT" : "POST";
-  const res = await fetch("api/equipos.php", {
-    method: verboHTTP,
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(datos),
-  });
-
-  const data = await res.json();
-  if (data.estado !== "exito") {
-    alert(data.mensaje || "Error al guardar el equipo");
+  if (
+    !sku ||
+    !categoria ||
+    !marca ||
+    !modelo ||
+    Number.isNaN(precio_unitario) ||
+    Number.isNaN(stock)
+  ) {
+    alert("Complete todos los campos del equipo con valores válidos.");
     return;
   }
 
-  modalEquipo.hide();
+  const equipos = obtenerEquiposStorage();
+
+  if (idRaw) {
+    const id = parseInt(idRaw, 10);
+    const existeSku = equipos.some(
+      (e) =>
+        Number(e.id) !== id &&
+        String(e.sku).toUpperCase() === sku.toUpperCase(),
+    );
+    if (existeSku) {
+      alert("Ya existe un equipo registrado con ese SKU.");
+      return;
+    }
+
+    const idx = equipos.findIndex((e) => Number(e.id) === id);
+    if (idx === -1) {
+      alert("El equipo no existe.");
+      return;
+    }
+
+    equipos[idx] = {
+      ...equipos[idx],
+      sku,
+      categoria,
+      marca,
+      modelo,
+      precio_unitario: +precio_unitario.toFixed(2),
+      stock,
+    };
+    guardarEquiposStorage(equipos);
+  } else {
+    const existeSku = equipos.some(
+      (e) => String(e.sku).toUpperCase() === sku.toUpperCase(),
+    );
+    if (existeSku) {
+      alert("Ya existe un equipo registrado con ese SKU.");
+      return;
+    }
+
+    const seq = obtenerSeqStorage();
+    const nuevoId = seq.equipo++;
+    equipos.push({
+      id: nuevoId,
+      sku,
+      categoria,
+      marca,
+      modelo,
+      precio_unitario: +precio_unitario.toFixed(2),
+      stock,
+    });
+    guardarEquiposStorage(equipos);
+    guardarSeqStorage(seq);
+  }
+
+  if (modalEquipo) modalEquipo.hide();
   const buscador = document.getElementById("buscador");
   if (buscador) buscador.value = "";
   await cargarEquipos();
 }
 
 async function eliminarEquipo(id) {
-  if (confirm("¿Estás seguro de eliminar este equipo de forma permanente?")) {
-    const res = await fetch(`api/equipos.php?id=${id}`, { method: "DELETE" });
-    const data = await res.json();
-    if (data.estado !== "exito") {
-      alert(data.mensaje || "No se pudo eliminar el equipo");
-      return;
-    }
-    const buscador = document.getElementById("buscador");
-    if (buscador) buscador.value = "";
-    await cargarEquipos();
+  if (!confirm("¿Estás seguro de eliminar este equipo de forma permanente?"))
+    return;
+
+  const cotizaciones = obtenerCotizacionesStorage();
+  const asociado = cotizaciones.some(
+    (cot) =>
+      Array.isArray(cot.detalles) &&
+      cot.detalles.some((d) => Number(d.equipo_id) === Number(id)),
+  );
+  if (asociado) {
+    alert(
+      "No se puede eliminar este equipo porque ya está asociado a una o más cotizaciones.",
+    );
+    return;
   }
+
+  const equipos = obtenerEquiposStorage();
+  const filtrados = equipos.filter((e) => Number(e.id) !== Number(id));
+  if (filtrados.length === equipos.length) {
+    alert("El equipo no existe o ya fue eliminado.");
+    return;
+  }
+
+  guardarEquiposStorage(filtrados);
+  const buscador = document.getElementById("buscador");
+  if (buscador) buscador.value = "";
+  await cargarEquipos();
 }
 
-/*CARRITO Y FACTURACION */
-
 function guardarCarritoStorage() {
-  localStorage.setItem("cotizatech_carrito", JSON.stringify(carrito));
+  localStorage.setItem(STORAGE_KEYS.CARRITO, JSON.stringify(carrito));
 }
 
 function agregarAlCarrito(idEquipo) {
-  const eq = inventarioGlobal.find(
-    (item) => Number(item.id) === Number(idEquipo),
-  );
+  const todos = obtenerEquiposStorage();
+  const eq = todos.find((item) => Number(item.id) === Number(idEquipo));
   if (!eq) return;
 
   const stockMax = parseInt(eq.stock || 0, 10);
@@ -351,40 +569,81 @@ async function generarFactura() {
     (inputCliente ? inputCliente.value : "").trim() || "Consumidor Final";
   const identificacion =
     (inputIdent ? inputIdent.value : "").trim() || "9999999999";
-  const totales = calcularTotalesCarrito();
 
-  try {
-    const res = await fetch("api/cotizar.php", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        cliente,
-        identificacion,
-        subtotal: totales.subtotal,
-        iva: totales.iva,
-        total: totales.total,
-        carrito,
-      }),
+  const equipos = obtenerEquiposStorage();
+  const detallesFactura = [];
+  let subtotal = 0;
+
+  for (const item of carrito) {
+    const eqIdx = equipos.findIndex((e) => Number(e.id) === Number(item.id));
+    if (eqIdx === -1) {
+      alert(`El equipo con ID ${item.id} no existe.`);
+      return;
+    }
+
+    const stockActual = parseInt(equipos[eqIdx].stock || 0, 10);
+    const cant = parseInt(item.cantidad || 0, 10);
+    if (cant <= 0 || stockActual < cant) {
+      alert(
+        `Stock insuficiente para ${equipos[eqIdx].marca} ${equipos[eqIdx].modelo} (disponible: ${stockActual}).`,
+      );
+      return;
+    }
+
+    const precioUnit = parseFloat(equipos[eqIdx].precio_unitario || 0);
+    const subLinea = +(precioUnit * cant).toFixed(2);
+    subtotal = +(subtotal + subLinea).toFixed(2);
+
+    detallesFactura.push({
+      equipo_id: equipos[eqIdx].id,
+      sku: equipos[eqIdx].sku,
+      marca: equipos[eqIdx].marca,
+      modelo: equipos[eqIdx].modelo,
+      cantidad: cant,
+      precio_lista: precioUnit,
+      subtotal_linea: subLinea,
     });
-
-  const data = await res.json();
-  if (data.estado !== "exito") {
-    alert(data.mensaje || "Error al generar la factura");
-    return;
   }
+
+  for (const det of detallesFactura) {
+    const eqIdx = equipos.findIndex(
+      (e) => Number(e.id) === Number(det.equipo_id),
+    );
+    equipos[eqIdx].stock = parseInt(equipos[eqIdx].stock, 10) - det.cantidad;
+  }
+  guardarEquiposStorage(equipos);
+
+  const iva = +(subtotal * 0.15).toFixed(2);
+  const total = +(subtotal + iva).toFixed(2);
+  const seq = obtenerSeqStorage();
+  const nuevoId = seq.cotizacion++;
+  guardarSeqStorage(seq);
+
+  const ahora = new Date();
+  const fechaStr = ahora.toISOString().replace("T", " ").slice(0, 19);
+  const numeroFactura = `FAC-${fechaStr.replace(/[-: ]/g, "")}-${Math.floor(100 + Math.random() * 900)}`;
+
+  const factura = {
+    id: nuevoId,
+    numero_factura: numeroFactura,
+    nombre_cliente: cliente,
+    identificacion_cliente: identificacion,
+    subtotal,
+    iva,
+    total,
+    fecha_creacion: fechaStr,
+    detalles: detallesFactura,
+  };
+
+  const cotizaciones = obtenerCotizacionesStorage();
+  cotizaciones.push(factura);
+  guardarCotizacionesStorage(cotizaciones);
 
   alert("Factura generada correctamente.");
   vaciarCarrito();
   await cargarEquipos();
-
-  window.open(`reportes/pdf.php?id=${encodeURIComponent(data.id)}`, "_blank");
-  } catch (error) {
-    console.error("Error al generar factura:", error);
-    alert("Error de conexión al generar la factura.");
-  }
+  verFacturaPDF(nuevoId);
 }
-
-/* HISTORIAL, REPORTES*/
 
 async function verHistorial() {
   const tbody = document.getElementById("tablaHistorial");
@@ -392,49 +651,147 @@ async function verHistorial() {
     tbody.innerHTML =
       '<tr><td colspan="5" class="text-center text-muted">Cargando historial...</td></tr>';
   }
-  modalHistorial.show();
+  if (modalHistorial) modalHistorial.show();
 
-  try {
-    const res = await fetch("api/historial.php");
-    const registros = await res.json();
+  const registros = [...obtenerCotizacionesStorage()].sort(
+    (a, b) => Number(b.id) - Number(a.id),
+  );
 
-    if (!Array.isArray(registros) || registros.length === 0) {
-      tbody.innerHTML =
-        '<tr><td colspan="5" class="text-center text-muted">No hay facturas registradas aún.</td></tr>';
-      return;
-    }
+  if (!tbody) return;
 
-    tbody.innerHTML = registros
-      .map((reg) => {
-        const fecha = String(reg.fecha_creacion || "").slice(0, 19);
-        const total = parseFloat(reg.total || 0).toFixed(2);
-        return `
-          <tr>
-            <td class="fw-bold">#${reg.id}</td>
-            <td>${escapeHtml(reg.nombre_cliente || "Consumidor Final")}</td>
-            <td><small>${escapeHtml(fecha)}</small></td>
-            <td class="fw-bold text-success">$${total}</td>
-            <td class="text-center">
-              <button class="btn btn-sm btn-outline-danger" onclick="verFacturaPDF(${reg.id})" title="Ver Factura PDF">
-                <i class="bi bi-file-earmark-pdf me-1"></i> PDF
-              </button>
-            </td>
-          </tr>`;
-      })
-      .join("");
-  } catch (error) {
-    console.error("Error al cargar historial:", error);
+  if (registros.length === 0) {
     tbody.innerHTML =
-      '<tr><td colspan="5" class="text-center text-danger">Error al obtener el historial.</td></tr>';
+      '<tr><td colspan="5" class="text-center text-muted">No hay facturas registradas aún.</td></tr>';
+    return;
   }
+
+  tbody.innerHTML = registros
+    .map((reg) => {
+      const fecha = String(reg.fecha_creacion || "").slice(0, 19);
+      const total = parseFloat(reg.total || 0).toFixed(2);
+      return `
+        <tr>
+          <td class="fw-bold">#${reg.id}</td>
+          <td>${escapeHtml(reg.nombre_cliente || "Consumidor Final")}</td>
+          <td><small>${escapeHtml(fecha)}</small></td>
+          <td class="fw-bold text-success">$${total}</td>
+          <td class="text-center">
+            <button class="btn btn-sm btn-outline-danger" onclick="verFacturaPDF(${reg.id})" title="Ver Factura PDF">
+              <i class="bi bi-file-earmark-pdf me-1"></i> PDF
+            </button>
+          </td>
+        </tr>`;
+    })
+    .join("");
 }
 
 function exportarExcel() {
-  window.location.href = "reportes/excel.php";
+  const equipos = obtenerEquiposStorage();
+  const encabezados = [
+    "ID",
+    "SKU",
+    "Categoria",
+    "Marca",
+    "Modelo",
+    "Precio Unitario",
+    "Stock",
+  ];
+  const filas = equipos.map((e) => [
+    e.id,
+    e.sku,
+    e.categoria,
+    e.marca,
+    e.modelo,
+    Number(e.precio_unitario || 0).toFixed(2),
+    e.stock,
+  ]);
+
+  const csv = [encabezados, ...filas]
+    .map((linea) =>
+      linea
+        .map((val) => `"${String(val ?? "").replaceAll('"', '""')}"`)
+        .join(","),
+    )
+    .join("\n");
+
+  const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const enlace = document.createElement("a");
+  enlace.href = url;
+  enlace.download = "inventario_cotizatech.csv";
+  enlace.click();
+  URL.revokeObjectURL(url);
 }
 
 function verFacturaPDF(facturaId) {
-  window.open(`reportes/pdf.php?id=${encodeURIComponent(facturaId)}`, "_blank");
+  const cotizaciones = obtenerCotizacionesStorage();
+  const fac = cotizaciones.find((c) => Number(c.id) === Number(facturaId));
+  if (!fac) {
+    alert("Factura no encontrada.");
+    return;
+  }
+
+  const filasDetalle = (fac.detalles || [])
+    .map(
+      (d) => `
+      <tr>
+        <td>${escapeHtml(d.sku)}</td>
+        <td>${escapeHtml(d.marca)} ${escapeHtml(d.modelo)}</td>
+        <td style="text-align:center;">${d.cantidad}</td>
+        <td style="text-align:right;">$${Number(d.precio_lista || 0).toFixed(2)}</td>
+        <td style="text-align:right;">$${Number(d.subtotal_linea || 0).toFixed(2)}</td>
+      </tr>`,
+    )
+    .join("");
+
+  const ventana = window.open("", "_blank");
+  if (!ventana) {
+    alert("Permite las ventanas emergentes para ver la factura.");
+    return;
+  }
+
+  ventana.document.write(`
+    <!DOCTYPE html>
+    <html lang="es">
+    <head>
+      <meta charset="UTF-8">
+      <title>Factura ${escapeHtml(fac.numero_factura)}</title>
+      <style>
+        body { font-family: Arial, sans-serif; margin: 30px; color: #222; }
+        h2 { margin-bottom: 4px; color: #005a2b; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        th, td { border: 1px solid #ccc; padding: 8px; font-size: 14px; }
+        th { background: #f3f4f6; text-align: left; }
+        .totales { margin-top: 20px; text-align: right; font-size: 15px; line-height: 1.7; }
+        @media print { .no-print { display: none; } }
+      </style>
+    </head>
+    <body>
+      <button class="no-print" onclick="window.print()" style="margin-bottom:15px;padding:8px 14px;cursor:pointer;">Imprimir / Guardar PDF</button>
+      <h2>CotizaTech ESPE — Factura</h2>
+      <p><strong>N° Factura:</strong> ${escapeHtml(fac.numero_factura)} | <strong>Fecha:</strong> ${escapeHtml(fac.fecha_creacion)}</p>
+      <p><strong>Cliente:</strong> ${escapeHtml(fac.nombre_cliente)} | <strong>Identificación:</strong> ${escapeHtml(fac.identificacion_cliente)}</p>
+      <table>
+        <thead>
+          <tr>
+            <th>SKU</th>
+            <th>Equipo</th>
+            <th>Cant.</th>
+            <th>P. Unit.</th>
+            <th>Subtotal</th>
+          </tr>
+        </thead>
+        <tbody>${filasDetalle}</tbody>
+      </table>
+      <div class="totales">
+        <div><strong>Subtotal:</strong> $${Number(fac.subtotal || 0).toFixed(2)}</div>
+        <div><strong>IVA (15%):</strong> $${Number(fac.iva || 0).toFixed(2)}</div>
+        <div><strong>Total:</strong> $${Number(fac.total || 0).toFixed(2)}</div>
+      </div>
+    </body>
+    </html>
+  `);
+  ventana.document.close();
 }
 
 function escapeHtml(valor) {
